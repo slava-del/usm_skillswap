@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { MotionProvider } from '@/components/motion-system'
 
 export const metadata: Metadata = {
-  title: 'SkillSwap — Your skills are someone else’s missing piece',
-  description: 'Trade what you know for what you need. No money, just people helping people.',
-  generator: 'v0.app',
+  title: 'SkillSwap — Oferă ce știi. Primește ce ai nevoie.',
+  description: 'Schimbă servicii și abilități cu alți oameni, fără bani.',
   icons: {
     icon: [
       {
@@ -25,11 +25,8 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: 'light dark',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: 'white' },
-    { media: '(prefers-color-scheme: dark)', color: 'black' },
-  ],
+  colorScheme: 'light',
+  themeColor: '#f7f5f0',
 }
 
 export default function RootLayout({
@@ -40,7 +37,7 @@ export default function RootLayout({
   return (
     <html lang="ro">
       <body className="antialiased" suppressHydrationWarning>
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </body>
     </html>
   )

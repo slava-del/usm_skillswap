@@ -1,0 +1,26 @@
+Fotografii decorative: Unsplash. Portretele nu reprezintă conturi suplimentare ale aplicației.
+portrait-01.jpg: https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-02.jpg: https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-03.jpg: https://images.unsplash.com/photo-1531123897727-8f129e1688ce?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-04.jpg: https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-05.jpg: https://images.unsplash.com/photo-1547425260-76bcadfb4f2c?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-06.jpg: https://images.unsplash.com/photo-1504257432389-52343af06ae3?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-07.jpg: https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-08.jpg: https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-09.jpg: https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-10.jpg: https://images.unsplash.com/photo-1531384441138-2736e62e0919?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-11.jpg: https://images.unsplash.com/photo-1527980965255-d3b416303d12?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-12.jpg: https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-13.jpg: https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-14.jpg: https://images.unsplash.com/photo-1517365830460-955ce3ccd263?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-15.jpg: https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-16.jpg: https://images.unsplash.com/photo-1524250502761-1ac6f2e30d43?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-17.jpg: https://images.unsplash.com/photo-1521119989659-a83eee488004?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-18.jpg: https://images.unsplash.com/photo-1506277886164-e25aa3f4ef7f?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-19.jpg: https://images.unsplash.com/photo-1519345182560-3f2917c472ef?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-20.jpg: https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-21.jpg: https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-22.jpg: https://images.unsplash.com/photo-1526510747491-58f928ec870f?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-23.jpg: https://images.unsplash.com/photo-1552058544-f2b08422138a?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-24.jpg: https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg
+portrait-25.jpg: https://images.unsplash.com/photo-1504593811423-6dd665756598?auto=format&fit=crop&crop=faces&w=240&h=240&q=82&fm=jpg

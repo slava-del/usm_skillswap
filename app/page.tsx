@@ -1,86 +1,2171 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, Bookmark, Check, ChevronDown, ChevronLeft, Compass, Heart, Link2, MapPin, Menu, MessageCircle, Plus, Search, Send, Sparkles, UserRound, Wrench, X, Zap } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'motion/react'
+import { HeroEntrance, MotionMenu, ProposalDialog, Reveal } from '@/components/motion-system'
+import { duration, transition } from '@/lib/motion'
+import CommunityPage from '@/components/community-page'
+import { ExchangeBoard } from '@/components/exchange-board'
+import { OffersCarousel } from '@/components/offers-carousel'
+import { HomeHowItWorks } from '@/components/home-how-it-works'
+import { MemberSpotlight } from '@/components/member-spotlight'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  MapPin,
+  Menu,
+  MessageCircle,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react'
 
-type User = { id: string; name: string; handle: string; email: string; avatar: string; bio: string; location: string }
-type Listing = { id: string; userId: string; title: string; category: string; description: string; offer: string; wants: string; openToOffers: boolean; location: string; remote: boolean; avatar: string; user: string; handle: string; accent: string; createdAt: number }
-type Proposal = { id: string; listingId: string; proposerId: string; ownerId: string; offeredService: string; message: string; status: 'pending' | 'accepted' | 'declined' | 'completed' | 'cancelled'; createdAt: number }
-type ChatMessage = { id: string; proposalId: string; senderId: string; text: string; createdAt: number }
-
-const users: User[] = [
-  { id: 'milo', name: 'Milo Chen', handle: '@milomakes', email: 'milo@demo.skillswap', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=160&q=85', bio: 'Îmi place să repar lucruri și să-i ajut pe ceilalți să capete încredere.', location: 'Portland, OR' },
-  { id: 'jules', name: 'Jules Marín', handle: '@julesonkeys', email: 'jules@demo.skillswap', avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=160&q=85', bio: 'Muzician curios, mereu pregătit să transform o melodie într-o lecție.', location: 'Austin, TX' },
-  { id: 'nadia', name: 'Nadia Okafor', handle: '@nadiaforms', email: 'nadia@demo.skillswap', avatar: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=160&q=85', bio: 'Designer de brand pentru proiecte mici și idei mari.', location: 'Brooklyn, NY' },
+import {
+  users,
+  seedListings,
+  categories,
+  proposalLabel,
+  canTransition,
+  type User,
+  type Listing,
+  type Proposal,
+  type ChatMessage,
+} from '@/lib/demo-data'
+// Screens share the existing static route; hashes support reloads and browser history.
+const views = [
+  'home',
+  'explore',
+  'detail',
+  'offer',
+  'login',
+  'dashboard',
+  'messages',
+  'how',
+  'community',
 ]
+const protectedViews = ['offer', 'dashboard', 'messages']
+// Keep the intended screen in the hash so refreshes cannot lose it.
+const safeDestination = (value: string | null) =>
+  value &&
+  /^(offer|dashboard(?:\/(?:my-listings|saved-listings|exchanges|received|sent|active))?|messages|detail\/[a-zA-Z0-9_-]+|explore|home|how|community)$/.test(
+    value,
+  )
+    ? value
+    : 'dashboard'
+const loginRoute = (destination: string, switching = false) =>
+  `login${switching ? '/switch' : ''}?next=${encodeURIComponent(safeDestination(destination))}`
+type OfferDraft = {
+  title: string
+  category: string
+  description: string
+  wants: string
+  location: string
+  remote: boolean
+  openToOffers: boolean
+}
+const emptyOffer: OfferDraft = {
+  title: '',
+  category: 'Tehnologie',
+  description: '',
+  wants: '',
+  location: '',
+  remote: true,
+  openToOffers: true,
+}
+const normalize = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
 
-const seedListings: Listing[] = [
-  { id: 'bike-repair', userId: 'milo', title: 'Reparații de biciclete pentru începători', category: 'Casă și reparații', user: 'Milo Chen', handle: '@milomakes', location: 'Portland, OR', avatar: users[0].avatar, accent: 'lime', offer: 'Reglaje și reparații de biciclete', wants: 'Lecții de chitară', description: 'Te ajut cu reglaje, frâne și probleme obișnuite, explicând fiecare pas.', remote: false, openToOffers: true, createdAt: 6 },
-  { id: 'brand-identity', userId: 'nadia', title: 'O identitate de brand care prinde viață', category: 'Design și creativitate', user: 'Nadia Okafor', handle: '@nadiaforms', location: 'Brooklyn, NY', avatar: users[2].avatar, accent: 'coral', offer: 'Logo și direcție vizuală', wants: 'Fotografie de portret', description: 'Creez logo-uri și identități vizuale pentru proiecte mici.', remote: true, openToOffers: true, createdAt: 5 },
-  { id: 'guitar-lessons', userId: 'jules', title: 'Lecții de chitară fără presiune', category: 'Muzică', user: 'Jules Marín', handle: '@julesonkeys', location: 'Austin, TX', avatar: users[1].avatar, accent: 'blue', offer: 'Lecții de chitară pentru începători', wants: 'Reparații de biciclete', description: 'Pornim de la o melodie care îți place și învățăm în ritmul tău.', remote: true, openToOffers: true, createdAt: 4 },
-  { id: 'spanish-coffee', userId: 'nadia', title: 'Conversație în spaniolă la o cafea', category: 'Limbi străine', user: 'Nadia Okafor', handle: '@nadiaforms', location: 'Chicago, IL', avatar: users[2].avatar, accent: 'orange', offer: 'Conversație în spaniolă', wants: 'Îngrijirea plantelor', description: 'Exersăm conversația natural, fără presiune și fără teste.', remote: true, openToOffers: true, createdAt: 3 },
-  { id: 'webflow-site', userId: 'milo', title: 'Un site care te reprezintă', category: 'Tehnologie', user: 'Milo Chen', handle: '@milomakes', location: 'Remote / GMT-5', avatar: users[0].avatar, accent: 'purple', offer: 'Site-uri în Webflow și Framer', wants: 'Mese gătite acasă', description: 'Transform ideile neclare într-un site simplu, clar și prietenos.', remote: true, openToOffers: true, createdAt: 2 },
-  { id: 'balcony-garden', userId: 'jules', title: 'O grădină mică, oriunde', category: 'Stil de viață', user: 'Jules Marín', handle: '@julesonkeys', location: 'Austin, TX', avatar: users[1].avatar, accent: 'green', offer: 'Amenajare grădină pe balcon', wants: 'Maia pentru pâine', description: 'Plante aromatice, lumină, ghivece și un plan ușor de urmat.', remote: false, openToOffers: false, createdAt: 1 },
-]
-const categories = ['Toate abilitățile', 'Design și creativitate', 'Tehnologie', 'Educație', 'Casă și reparații', 'Muzică', 'Fotografie', 'Limbi străine', 'Stil de viață']
-
-// LAUNCH MODE: only the views listed here are reachable by visitors.
-// Available views: 'home', 'explore', 'detail', 'offer', 'login', 'dashboard', 'messages', 'how', 'community'.
-// To publish a page later, add its name to this list and redeploy.
-// The landing view is 'home' if enabled, otherwise the first view in this list.
-const ENABLED_VIEWS = ['explore', 'detail']
-const isEnabled = (view: string) => ENABLED_VIEWS.includes(view)
-const LANDING_VIEW = isEnabled('home') ? 'home' : ENABLED_VIEWS[0]
-// 'how' and 'community' are also sections on the home page, so their links work whenever home is enabled.
-const canShow = (view: string) => isEnabled(view) || (isEnabled('home') && (view === 'how' || view === 'community'))
-
-function Logo() { return <div className="logo" aria-label="SkillSwap acasă"><span className="logo-mark"><span /><span /></span><span>skill<span className="logo-swap">swap</span></span></div> }
-function Avatar({ src, name, size = 'md' }: { src: string; name: string; size?: 'sm' | 'md' | 'lg' }) { return <img className={`avatar avatar-${size}`} src={src} alt={`Profilul lui ${name}`} /> }
-function read<T>(key: string, fallback: T): T { if (typeof window === 'undefined') return fallback; try { const raw = localStorage.getItem(`skillswap-${key}`); return raw ? JSON.parse(raw) : fallback } catch { return fallback } }
-function save(key: string, value: unknown) { localStorage.setItem(`skillswap-${key}`, JSON.stringify(value)) }
-
-function ListingCard({ listing, saved, onSave, onSelect }: { listing: Listing; saved: boolean; onSave: () => void; onSelect: () => void }) { return <article className={`listing-card card-${listing.accent}`}><div className="card-topline"><span className="eyebrow">{listing.category}</span><button className={`icon-button ${saved ? 'saved' : ''}`} onClick={onSave} aria-label={saved ? 'Elimină din salvate' : 'Salvează oferta'}><Bookmark size={17} fill={saved ? 'currentColor' : 'none'} /></button></div><button className="card-main" onClick={onSelect}><h3>{listing.title}</h3><p>{listing.description}</p><div className="exchange-row"><div><span className="micro-label">Oferă</span><strong>{listing.offer}</strong></div><ArrowRight className="exchange-arrow" size={20} /><div><span className="micro-label">Caută în schimb</span><strong>{listing.wants}</strong></div></div></button><div className="card-footer"><div className="person"><Avatar src={listing.avatar} name={listing.user} size="sm" /><span><b>{listing.user}</b><small>{listing.location}</small></span></div><button className="text-action" onClick={onSelect}>Vezi oferta <ArrowUpRight size={15} /></button></div></article> }
-
-export default function Page() {
-  const [view, setView] = useState(LANDING_VIEW); const [currentUser, setCurrentUser] = useState<User | null>(null); const [listings, setListings] = useState<Listing[]>(seedListings); const [saved, setSaved] = useState<string[]>([]); const [proposals, setProposals] = useState<Proposal[]>([]); const [chat, setChat] = useState<ChatMessage[]>([]); const [selected, setSelected] = useState<Listing | null>(null); const [proposalOpen, setProposalOpen] = useState(false); const [query, setQuery] = useState(''); const [category, setCategory] = useState(categories[0]); const [toast, setToast] = useState(''); const [mobileOpen, setMobileOpen] = useState(false); const [step, setStep] = useState(1); const [offer, setOffer] = useState({ title: '', category: 'Tehnologie', description: '', wants: '', location: '', remote: true, openToOffers: true }); const [offeredService, setOfferedService] = useState(''); const [proposalMessage, setProposalMessage] = useState(''); const [activeProposal, setActiveProposal] = useState<string | null>(null); const [newMessage, setNewMessage] = useState('')
-  useEffect(() => { if (isEnabled('login')) setCurrentUser(users.find((user) => user.id === read('current-user', 'jules')) ?? null); setListings(read('listings', seedListings)); setSaved(read('saved', [])); setProposals(read('proposals', [])); setChat(read('messages', [])) }, [])
-  useEffect(() => { if (currentUser) save('current-user', currentUser.id) }, [currentUser]); useEffect(() => { save('listings', listings) }, [listings]); useEffect(() => { save('saved', saved) }, [saved]); useEffect(() => { save('proposals', proposals) }, [proposals]); useEffect(() => { save('messages', chat) }, [chat])
-  const notify = (text: string) => { setToast(text); window.setTimeout(() => setToast(''), 2400) }; const go = (requested: string) => { const next = requested === 'home' ? LANDING_VIEW : requested; setMobileOpen(false); if (!isEnabled(next)) { const anchor = next === 'how' ? '.how-section' : next === 'community' ? '.community' : null; const target = anchor && view === 'home' ? document.querySelector(anchor) : null; if (target) { target.scrollIntoView({ behavior: 'smooth' }); return } notify('Această secțiune va fi disponibilă în curând'); return } setView(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const keepPublic = () => notify('Această pagină nu este disponibilă public')
-  const filtered = useMemo(() => listings.filter((item) => (category === categories[0] || item.category === category) && `${item.title} ${item.description} ${item.offer} ${item.wants} ${item.user}`.toLowerCase().includes(query.toLowerCase())).sort((a, b) => b.createdAt - a.createdAt), [listings, category, query])
-  const selectListing = (listing: Listing) => { setSelected(listing); setProposalOpen(false) }; const toggleSaved = (id: string) => { if (!currentUser) { notify('Conectează-te pentru a salva oferte'); go('login'); return } setSaved((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]); notify(saved.includes(id) ? 'Oferta a fost eliminată din salvate' : 'Oferta a fost salvată') }
-  const switchUser = (id: string) => { setCurrentUser(users.find((user) => user.id === id) ?? null); notify(`Acum ești conectat ca ${users.find((user) => user.id === id)?.name}`); go('dashboard') }
-  const publish = () => { if (!currentUser || !offer.title || !offer.description || !offer.wants || !offer.location) return notify('Completează toate câmpurile obligatorii'); const listing: Listing = { ...offer, id: `listing-${Date.now()}`, userId: currentUser.id, user: currentUser.name, handle: currentUser.handle, avatar: currentUser.avatar, accent: 'lime', offer: offer.title, createdAt: Date.now() }; setListings((items) => [listing, ...items]); setOffer({ title: '', category: 'Tehnologie', description: '', wants: '', location: '', remote: true, openToOffers: true }); setStep(1); notify('Oferta a fost publicată'); go('detail'); setSelected(listing) }
-  const sendProposal = () => { if (!currentUser || !selected || !offeredService.trim()) return notify('Scrie ce poți oferi în schimb'); if (selected.userId === currentUser.id) return notify('Nu poți propune un schimb către tine'); const proposal: Proposal = { id: `proposal-${Date.now()}`, listingId: selected.id, proposerId: currentUser.id, ownerId: selected.userId, offeredService: offeredService.trim(), message: proposalMessage.trim(), status: 'pending', createdAt: Date.now() }; setProposals((items) => [proposal, ...items]); setChat((items) => [{ id: `message-${Date.now()}`, proposalId: proposal.id, senderId: currentUser.id, text: proposalMessage.trim() || `Bună! Îți propun ${offeredService.trim()} în schimb.`, createdAt: Date.now() }, ...items]); setProposalOpen(false); setOfferedService(''); setProposalMessage(''); notify('Propunerea a fost trimisă'); go('dashboard') }
-  const updateProposal = (id: string, status: Proposal['status']) => { setProposals((items) => items.map((item) => item.id === id ? { ...item, status } : item)); notify(status === 'accepted' ? 'Propunerea a fost acceptată' : status === 'declined' ? 'Propunerea a fost refuzată' : 'Status actualizat') }
-  const removeListing = (id: string) => { setListings((items) => items.filter((item) => item.id !== id)); notify('Oferta a fost ștearsă') }
-
-  return <div className="app-shell">{toast && <div className="toast"><Check size={17} /> {toast}</div>}<header className="site-header"><button className="logo-button" onClick={() => go('home')}><Logo /></button><nav className="desktop-nav">{canShow('explore') && <button onClick={() => go('explore')} className={view === 'explore' ? 'active' : ''}>Explorează</button>}{canShow('how') && <button onClick={() => go('how')}>Cum funcționează</button>}{canShow('community') && <button onClick={() => go('community')}>Comunitate</button>}</nav><div className="header-actions">{isEnabled(currentUser ? 'dashboard' : 'login') && (currentUser ? <button className="login-link" onClick={() => go('dashboard')}><UserRound size={15} /> {currentUser.name.split(' ')[0]}</button> : <button className="login-link" onClick={() => go('login')}>Conectare</button>)}{isEnabled(currentUser ? 'offer' : 'login') && <button className="button button-dark small" onClick={() => currentUser ? go('offer') : go('login')}>Începe acum <ArrowUpRight size={15} /></button>}{(canShow('how') || canShow('community') || isEnabled('login') || isEnabled('dashboard')) && <button className="mobile-menu" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Deschide meniul">{mobileOpen ? <X /> : <Menu />}</button>}</div>{mobileOpen && <div className="mobile-nav">{canShow('explore') && <button onClick={() => go('explore')}>Explorează <ArrowRight size={16} /></button>}{canShow('how') && <button onClick={() => go('how')}>Cum funcționează <ArrowRight size={16} /></button>}{canShow('community') && <button onClick={() => go('community')}>Comunitate <ArrowRight size={16} /></button>}{isEnabled(currentUser ? 'dashboard' : 'login') && <button onClick={() => go(currentUser ? 'dashboard' : 'login')}>{currentUser ? 'Contul meu' : 'Conectare'} <ArrowRight size={16} /></button>}</div>}</header>
-
-  {view === 'home' && <><main><section className="hero page-pad"><div className="hero-copy"><div className="overline"><span className="overline-line" /> SCHIMB DE SERVICII ÎNTRE OAMENI</div><h1>Oferă ce știi. <em>Primește ce ai nevoie.</em></h1><p>Schimbă servicii și abilități cu alți oameni, fără bani. Tu ajuți pe cineva, iar cineva te ajută pe tine.</p><div className="hero-actions"><button className="button button-blue" onClick={() => go('explore')}>Explorează ofertele <ArrowRight size={18} /></button><button className="button button-plain" onClick={() => currentUser ? go('offer') : go('login')}>Publică o ofertă <Plus size={17} /></button></div></div><div className="exchange-visual" aria-label="Milo și Jules schimbă reparații de biciclete pentru lecții de chitară"><div className="visual-stamp">GOOD<br /><b>TRADE</b><span>✳</span></div><div className="person-tile tile-alex"><Avatar src={users[0].avatar} name="Milo" size="lg" /><span className="tile-name">Milo <small>Portland</small></span><div className="skill-chip chip-lime"><Wrench size={14} /> Reparații de biciclete</div></div><div className="person-tile tile-jamie"><Avatar src={users[1].avatar} name="Jules" size="lg" /><span className="tile-name">Jules <small>Austin</small></span><div className="skill-chip chip-coral"><Zap size={14} /> Lecții de chitară</div></div><div className="swap-sign"><span>⇄</span><small>ABILITĂȚI<br />ÎN / ABILITĂȚI<br />OUT</small></div><div className="visual-caption">MILO CAUTĂ LECȚII DE CHITARĂ<br />JULES CAUTĂ REPARAȚII</div></div></section><section className="marquee"><div>ÎMPĂRTĂȘEȘTE CE ȘTII <span>✳</span> GĂSEȘTE CE AI NEVOIE <span>✳</span> FĂ UN SCHIMB BUN <span>✳</span></div></section><section className="featured page-pad"><div className="section-heading"><div><div className="overline"><span className="overline-line" /> OFERTE DIN COMUNITATE</div><h2>Fiecare are<br /><em>ceva de oferit.</em></h2></div><button className="circle-link" onClick={() => go('explore')}>Vezi toate ofertele <ArrowUpRight size={19} /></button></div><div className="listing-grid">{listings.slice(0, 3).map((listing) => <ListingCard key={listing.id} listing={listing} saved={saved.includes(listing.id)} onSave={() => toggleSaved(listing.id)} onSelect={() => { go('detail'); selectListing(listing) }} />)}</div></section><HowSection onExplore={() => go('explore')} /><CommunitySection /></main><Footer /></>}
-
-  {view === 'explore' && <main className="page-pad inner-page"><div className="explore-intro"><div><div className="overline"><span className="overline-line" /> DESCOPERĂ OFERTE</div><h1>Găsește<br /><em>ce ai nevoie.</em></h1></div><p>Descoperă servicii oferite de alți oameni și propune un schimb.</p></div><div className="explore-toolbar"><div className="search-box"><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Caută servicii, abilități sau persoane..." aria-label="Caută oferte" /></div></div><div className="explore-layout"><aside className="filter-sidebar"><span className="micro-label">Explorează după categorie</span>{categories.map((item) => <button key={item} onClick={() => setCategory(item)} className={category === item ? 'selected' : ''}>{item}<span>{item === categories[0] ? listings.length : listings.filter((l) => l.category === item).length}</span></button>)}{isEnabled(currentUser ? 'offer' : 'login') && <div className="sidebar-note"><Sparkles size={17} /><b>Ești nou aici?</b><p>Începe prin a împărtăși un lucru pe care îl știi bine.</p><button onClick={() => currentUser ? go('offer') : go('login')}>Oferă o abilitate <ArrowRight size={14} /></button></div>}</aside><div className="results"><div className="results-meta"><span><b>{filtered.length}</b> oferte disponibile</span><span>Sortate după cele mai noi <ChevronDown size={14} /></span></div>{filtered.length ? <div className="listing-grid explore-grid">{filtered.map((listing) => <ListingCard key={listing.id} listing={listing} saved={saved.includes(listing.id)} onSave={() => toggleSaved(listing.id)} onSelect={() => { selectListing(listing); go('detail') }} />)}</div> : <div className="empty-state"><Search size={30} /><h3>Nu am găsit oferte.</h3><p>Încearcă alte cuvinte sau selectează o categorie diferită.</p><button className="button button-blue" onClick={() => { setQuery(''); setCategory(categories[0]) }}>Resetează filtrele</button></div>}</div></div></main>}
-  {view === 'detail' && selected && <Detail listing={selected} currentUser={currentUser} saved={saved.includes(selected.id)} onSave={() => toggleSaved(selected.id)} onBack={() => go('explore')} onPropose={() => currentUser ? setProposalOpen(true) : go('login')} />}
-  {view === 'offer' && <OfferPage step={step} setStep={setStep} offer={offer} setOffer={setOffer} publish={publish} currentUser={currentUser} />}
-  {view === 'login' && <Login onSwitch={switchUser} onBack={() => go('home')} />}
-  {view === 'dashboard' && <Dashboard currentUser={currentUser} listings={listings} proposals={proposals} saved={saved} chat={chat} onSwitch={switchUser} onOpen={(proposal) => { setActiveProposal(proposal.id); go('messages') }} onStatus={updateProposal} onDelete={removeListing} onOpenListing={(listing) => { setSelected(listing); go('detail') }} />}
-  {view === 'messages' && currentUser && <Messages currentUser={currentUser} proposals={proposals} chat={chat} activeProposal={activeProposal} setActiveProposal={setActiveProposal} newMessage={newMessage} setNewMessage={setNewMessage} onSend={() => { if (!newMessage.trim() || !activeProposal) return; setChat((items) => [...items, { id: `message-${Date.now()}`, proposalId: activeProposal, senderId: currentUser.id, text: newMessage.trim(), createdAt: Date.now() }]); setNewMessage('') }} />}
-  {view === 'how' && <main className="page-pad inner-page"><HowSection onExplore={() => go('explore')} /></main>}{view === 'community' && <main className="page-pad inner-page"><CommunitySection /></main>}
-  {selected && proposalOpen && <div className="modal-backdrop proposal-layer" onClick={() => setProposalOpen(false)}><div className="proposal-modal" onClick={(e) => e.stopPropagation()}><button className="modal-close" onClick={() => setProposalOpen(false)} aria-label="Închide"><X /></button><span className="eyebrow">PROPUNE UN SCHIMB</span><h2>Propune un<br /><em>schimb potrivit.</em></h2><label>Ce poți oferi în schimb?<textarea value={offeredService} onChange={(e) => setOfferedService(e.target.value)} rows={3} placeholder="Ex.: Îți ofer lecții de chitară..." /></label><label>Mesaj personal <textarea value={proposalMessage} onChange={(e) => setProposalMessage(e.target.value)} rows={4} placeholder="Spune-i de ce vi s-ar potrivi schimbul..." /></label><button className="button button-blue full" onClick={sendProposal}>Trimite propunerea <Send size={16} /></button></div></div>}
-  </div>
+function Logo() {
+  return (
+    <div className="logo" aria-label="SkillSwap acasă">
+      <span className="logo-mark">
+        <span />
+        <span />
+      </span>
+      <span>
+        skill<span className="logo-swap">swap</span>
+      </span>
+    </div>
+  )
+}
+function Avatar({
+  src,
+  name,
+  size = 'md',
+}: {
+  src: string
+  name: string
+  size?: 'sm' | 'md' | 'lg'
+}) {
+  return (
+    <img
+      className={`avatar avatar-${size}`}
+      src={src}
+      alt={`Profilul lui ${name}`}
+    />
+  )
+}
+// Treat persisted demo data as untrusted; old or damaged entries must not break rendering.
+function read<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback
+  try {
+    const raw = localStorage.getItem(`skillswap-${key}`)
+    if (!raw) return fallback
+    const value = JSON.parse(raw)
+    if (key === 'current-user')
+      return (typeof value === 'string' ? value : fallback) as T
+    if (key === 'saved')
+      return (
+        Array.isArray(value)
+          ? value.filter((id) => typeof id === 'string')
+          : fallback
+      ) as T
+    if (key === 'saved-by-user') {
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        return fallback
+      return Object.fromEntries(
+        Object.entries(value).filter(
+          ([id, ids]) =>
+            users.some((u) => u.id === id) &&
+            Array.isArray(ids) &&
+            ids.every((entry) => typeof entry === 'string'),
+        ),
+      ) as T
+    }
+    if (key === 'listings')
+      return (
+        Array.isArray(value)
+          ? value
+              .filter(
+                (item) =>
+                  item &&
+                  [
+                    'id',
+                    'userId',
+                    'title',
+                    'category',
+                    'description',
+                    'offer',
+                    'wants',
+                    'location',
+                    'avatar',
+                    'user',
+                    'accent',
+                  ].every((field) => typeof item[field] === 'string') &&
+                  users.some((user) => user.id === item.userId) &&
+                  Number.isFinite(item.createdAt),
+              )
+              .map((item) => ({
+                ...item,
+                avatar: users.find((u) => u.id === item.userId)!.avatar,
+              }))
+          : fallback
+      ) as T
+    if (key === 'proposals')
+      return (
+        Array.isArray(value)
+          ? value.filter(
+              (item) =>
+                item &&
+                [
+                  'id',
+                  'listingId',
+                  'proposerId',
+                  'ownerId',
+                  'offeredService',
+                  'message',
+                ].every((field) => typeof item[field] === 'string') &&
+                [
+                  'pending',
+                  'accepted',
+                  'declined',
+                  'completed',
+                  'cancelled',
+                ].includes(item.status) &&
+                users.some((u) => u.id === item.ownerId) &&
+                users.some((u) => u.id === item.proposerId) &&
+                item.ownerId !== item.proposerId &&
+                Number.isFinite(item.createdAt),
+            )
+          : fallback
+      ) as T
+    if (key === 'messages')
+      return (
+        Array.isArray(value)
+          ? value.filter(
+              (item) =>
+                item &&
+                ['id', 'proposalId', 'senderId', 'text'].every(
+                  (field) => typeof item[field] === 'string',
+                ) &&
+                Number.isFinite(item.createdAt),
+            )
+          : fallback
+      ) as T
+    if (key.startsWith('draft-'))
+      return (
+        value &&
+        typeof value === 'object' &&
+        ['title', 'category', 'description', 'wants', 'location'].every(
+          (field) => typeof value[field] === 'string',
+        ) &&
+        typeof value.remote === 'boolean' &&
+        typeof value.openToOffers === 'boolean'
+          ? value
+          : fallback
+      ) as T
+    return fallback
+  } catch {
+    return fallback
+  }
+}
+function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem(`skillswap-${key}`, JSON.stringify(value))
+  } catch {
+    /* Browsing still works when browser storage is unavailable. */
+  }
 }
 
-function Detail({ listing, currentUser, saved, onSave, onPropose, onBack }: { listing: Listing; currentUser: User | null; saved: boolean; onSave: () => void; onPropose: () => void; onBack: () => void }) { return <main className="page-pad inner-page"><button className="back-home" onClick={onBack}><ChevronLeft size={16} /> Înapoi la oferte</button><article className="detail-modal detail-page"><div className={`detail-banner card-${listing.accent}`}><span className="eyebrow">{listing.category}</span><h2>{listing.title}</h2><div className="detail-user"><Avatar src={listing.avatar} name={listing.user} size="md" /><div><b>{listing.user}</b><span>{listing.handle} · {listing.location}</span></div></div></div><div className="detail-body"><p className="detail-description">{listing.description}</p><div className="detail-exchange"><div><span className="micro-label">Oferă</span><strong>{listing.offer}</strong></div><ArrowRight /><div><span className="micro-label">Caută în schimb</span><strong>{listing.wants}</strong></div></div><p><MapPin size={15} /> {listing.remote ? 'Disponibil la distanță și în persoană' : 'Disponibil în persoană'} · {listing.location}</p><div className="detail-actions"><button className="button button-blue full" onClick={onPropose}>{currentUser?.id === listing.userId ? 'Vezi ofertele primite' : 'Propune un schimb'} <Send size={16} /></button><button className={`icon-button ${saved ? 'saved' : ''}`} onClick={onSave} aria-label="Salvează oferta"><Bookmark fill={saved ? 'currentColor' : 'none'} /></button></div></div></article></main> }
+function ListingCard({
+  listing,
+  saved,
+  onSave,
+  onSelect,
+  isOwner = false,
+  visualDuplicate = false,
+}: {
+  listing: Listing
+  saved: boolean
+  onSave: () => void
+  onSelect: () => void
+  isOwner?: boolean
+  visualDuplicate?: boolean
+}) {
+  return (
+    <article className={`listing-card card-${listing.accent}`}>
+      <div className="card-topline">
+        <span className="eyebrow">{listing.category}</span>
+        {!isOwner && (
+          <button
+            className={`icon-button ${saved ? 'saved' : ''}`}
+            onClick={(event) => { event.stopPropagation(); onSave() }}
+            aria-pressed={saved}
+            tabIndex={visualDuplicate ? -1 : undefined}
+            aria-label={`${saved ? 'Elimină din salvate' : 'Salvează oferta'}: ${listing.title}`}
+          >
+            <motion.span key={String(saved)} initial={{ opacity: 0.45 }} animate={{ opacity: 1 }} transition={transition(duration.feedback)}>
+              <Bookmark size={17} fill={saved ? 'currentColor' : 'none'} />
+            </motion.span>
+          </button>
+        )}
+      </div>
+      <div className="card-main">
+        <h3>{listing.title}</h3>
+        <p>{listing.description}</p>
+        <div className="exchange-row">
+          <div>
+            <span className="micro-label">Oferă</span>
+            <strong>{listing.offer}</strong>
+          </div>
+          <ArrowRight className="exchange-arrow" size={18} />
+          <div>
+            <span className="micro-label">Caută în schimb</span>
+            <strong>{listing.wants || 'Deschis la propuneri'}</strong>
+          </div>
+        </div>
+      </div>
+      <div className="card-footer">
+        <div className="person">
+          <Avatar src={listing.avatar} name={listing.user} size="sm" />
+          <span>
+            <b>{listing.user}</b>
+            <small>{listing.location}</small>
+          </span>
+        </div>
+        <button className="text-action" onClick={onSelect} tabIndex={visualDuplicate ? -1 : undefined}>
+          Vezi oferta <ArrowUpRight size={15} />
+        </button>
+      </div>
+    </article>
+  )
+}
 
-function OfferPage({ step, setStep, offer, setOffer, publish, currentUser }: { step: number; setStep: (n: number) => void; offer: any; setOffer: (v: any) => void; publish: () => void; currentUser: User | null }) { const update = (key: string, value: unknown) => setOffer({ ...offer, [key]: value }); if (!currentUser) return <main className="auth-inner inner-page"><h2>Conectează-te pentru a publica</h2><p>Folosește unul dintre conturile demo pentru a continua.</p></main>; return <main className="page-pad inner-page offer-page"><div className="offer-header"><div><div className="overline"><span className="overline-line" /> PUBLICĂ O OFERTĂ</div><h1>Ce poți<br /><em>oferi?</em></h1></div><p>Pasul {step} din 4. Ceea ce știi poate fi exact lucrul pe care cineva îl caută.</p></div><div className="stepper">{['Ce oferi', 'Ce cauți în schimb', 'Detalii', 'Previzualizare'].map((item, index) => <div key={item} className={step === index + 1 ? 'current' : step > index + 1 ? 'done' : ''}><span>{step > index + 1 ? <Check size={14} /> : `0${index + 1}`}</span>{item}</div>)}</div><div className="offer-form"><div className="form-card">{step === 1 && <><span className="eyebrow">PASUL UNU / PATRU</span><h2>Ce știi să faci<br /><em>foarte bine?</em></h2><label>Titlul ofertei<input value={offer.title} onChange={(e) => update('title', e.target.value)} placeholder="Ex.: Repar biciclete" /></label><label>Categorie<select value={offer.category} onChange={(e) => update('category', e.target.value)}>{categories.slice(1).map((item) => <option key={item}>{item}</option>)}</select></label><label>Descriere<textarea value={offer.description} onChange={(e) => update('description', e.target.value)} rows={5} placeholder="Descrie oferta ta pe scurt..." /></label></>}{step === 2 && <><span className="eyebrow">PASUL DOI / PATRU</span><h2>Ce ai vrea să<br /><em>primești în schimb?</em></h2><label>Ce cauți în schimb<input value={offer.wants} onChange={(e) => update('wants', e.target.value)} placeholder="Ex.: Lecții de chitară" /></label><label><input type="checkbox" checked={offer.openToOffers} onChange={(e) => update('openToOffers', e.target.checked)} /> Sunt deschis și la alte propuneri</label></>}{step === 3 && <><span className="eyebrow">PASUL TREI / PATRU</span><h2>Unde poți oferi<br /><em>acest serviciu?</em></h2><label>Locație<input value={offer.location} onChange={(e) => update('location', e.target.value)} placeholder="Oraș sau zonă" /></label><label>Disponibilitate<select value={offer.remote ? 'remote' : 'in-person'} onChange={(e) => update('remote', e.target.value === 'remote')}><option value="remote">La distanță și în persoană</option><option value="in-person">Doar în persoană</option></select></label></>}{step === 4 && <><span className="eyebrow">PREVIZUALIZARE</span><h2>{offer.title || 'Titlul ofertei'}<br /><em>arată bine.</em></h2><div className="preview-card"><span className="eyebrow">{offer.category}</span><h3>{offer.title}</h3><p>{offer.description}</p><div className="exchange-row"><strong>{offer.title}</strong><ArrowRight size={18} /><strong>{offer.wants}</strong></div><small>{offer.location} · {offer.remote ? 'La distanță' : 'În persoană'}</small></div></>}</div><div className="form-actions">{step > 1 && <button className="button button-plain" onClick={() => setStep(step - 1)}>Înapoi</button>}{step < 4 ? <button className="button button-blue" onClick={() => setStep(step + 1)}>Continuă <ArrowRight size={17} /></button> : <button className="button button-lime" onClick={publish}>Publică oferta <Check size={17} /></button>}</div></div></main> }
+export default function Page() {
+  const [view, setView] = useState('home')
+  const [currentUser, setCurrentUser] = useState<User | null>(null)
+  const [listings, setListings] = useState<Listing[]>(seedListings)
+  const [saved, setSaved] = useState<string[]>([])
+  const [proposals, setProposals] = useState<Proposal[]>([])
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [selected, setSelected] = useState<Listing | null>(null)
+  const [proposalOpen, setProposalOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState(categories[0])
+  const [toast, setToast] = useState('')
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [step, setStep] = useState(1)
+  const [offer, setOffer] = useState<OfferDraft>(emptyOffer)
+  const [offeredService, setOfferedService] = useState('')
+  const [proposalMessage, setProposalMessage] = useState('')
+  const [activeProposal, setActiveProposal] = useState<string | null>(null)
+  const [newMessage, setNewMessage] = useState('')
+  const [sortOrder, setSortOrder] = useState('newest')
+  const [proposalError, setProposalError] = useState('')
+  const [ready, setReady] = useState(false)
+  const [returnTo, setReturnTo] = useState('dashboard')
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [savedByUser, setSavedByUser] = useState<Record<string, string[]>>({})
+  const reduce = useReducedMotion()
+  const routeAnimation = useAnimationControls()
+  useEffect(() => {
+    if (!ready) return
+    // Animate the existing container without remounting forms or account state.
+    routeAnimation.start(reduce || view === 'home'
+      ? { opacity: 1, y: 0, transition: { duration: 0 } }
+      : { opacity: [0, 1], y: [8, 0], transition: transition(duration.page) })
+  }, [ready, view, selected?.id, reduce, routeAnimation])
+  useEffect(() => {
+    const user =
+      users.find((item) => item.id === read('current-user', '')) ?? null
+    setCurrentUser(user)
+    if (user) setOffer(read(`draft-${user.id}`, emptyOffer))
+    setListings(read('listings', seedListings))
+    const bookmarks = read<Record<string, string[]>>('saved-by-user', {})
+    if (user && !bookmarks[user.id]) bookmarks[user.id] = read('saved', [])
+    setSavedByUser(bookmarks)
+    setProposals(read('proposals', []))
+    setChat(read('messages', []))
+    setReady(true)
+  }, [])
+  useEffect(() => {
+    if (!ready) return
+    save('current-user', currentUser?.id ?? '')
+    save('listings', listings)
+    save('saved-by-user', savedByUser)
+    save('proposals', proposals)
+    save('messages', chat)
+  }, [ready, currentUser, listings, savedByUser, proposals, chat])
+  useEffect(() => {
+    if (ready && currentUser) save(`draft-${currentUser.id}`, offer)
+  }, [ready, currentUser, offer])
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (accountOpen) {
+        setAccountOpen(false)
+        document.querySelector<HTMLButtonElement>('.account-control>button')?.focus()
+      }
+      if (mobileOpen) {
+        setMobileOpen(false)
+        document.querySelector<HTMLButtonElement>('.mobile-menu')?.focus()
+      }
+    }
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Element
+      if (!target.closest('.account-control')) setAccountOpen(false)
+      if (!target.closest('.mobile-nav, .mobile-menu')) setMobileOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    window.addEventListener('pointerdown', outside)
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape)
+      window.removeEventListener('pointerdown', outside)
+    }
+  }, [accountOpen, mobileOpen])
+  useEffect(() => {
+    setSaved(currentUser ? (savedByUser[currentUser.id] ?? []) : [])
+  }, [currentUser, savedByUser])
+  useEffect(() => {
+    if (!ready) return
+    const sync = () => {
+      const [path, search = ''] = location.hash.slice(1).split('?')
+      const [requested = 'home', id] = path.split('/')
+      const destination = safeDestination(
+        new URLSearchParams(search).get('next'),
+      )
+      const next = views.includes(requested) ? requested : 'home'
+      if (protectedViews.includes(next) && !currentUser) {
+        location.replace(`#${loginRoute(path)}`)
+        return
+      }
+      if (next === 'login') {
+        setReturnTo(destination)
+        if (currentUser && id !== 'switch') {
+          location.replace(`#${destination}`)
+          return
+        }
+      }
+      setView(next)
+      if (next === 'detail')
+        setSelected(listings.find((item) => item.id === id) ?? null)
+      setMobileOpen(false)
+      setAccountOpen(false)
+      setProposalOpen(false)
+      window.scrollTo({ top: 0 })
+      if (next === 'dashboard' && id)
+        requestAnimationFrame(() =>
+          document.getElementById(id)?.scrollIntoView(),
+        )
+      if (next === 'home' && (id === 'how' || id === 'community'))
+        requestAnimationFrame(() =>
+          document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' }),
+        )
+    }
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [ready, currentUser, listings])
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(''), 4000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+  useEffect(() => {
+    if (proposalOpen) setProposalError('')
+  }, [proposalOpen])
+  const notify = (text: string) => setToast(text)
+  const go = (requested: string) => {
+    setMobileOpen(false)
+    setAccountOpen(false)
+    location.hash = requested
+  }
+  const requireSession = (destination: string) => {
+    if (currentUser) go(destination)
+    else go(loginRoute(destination))
+  }
+  const openListing = (listing: Listing) => go(`detail/${listing.id}`)
+  const filtered = useMemo(
+    () =>
+      listings
+        .filter(
+          (item) =>
+            (category === categories[0] || item.category === category) &&
+            normalize(
+              `${item.title} ${item.description} ${item.offer} ${item.wants} ${item.user}`,
+            ).includes(normalize(query)),
+        )
+        .sort((a, b) =>
+          sortOrder === 'oldest'
+            ? a.createdAt - b.createdAt
+            : sortOrder === 'title'
+              ? a.title.localeCompare(b.title, 'ro')
+              : b.createdAt - a.createdAt,
+        ),
+    [listings, category, query, sortOrder],
+  )
+  const toggleSaved = (id: string) => {
+    if (!currentUser) {
+      notify('Conectează-te pentru a salva oferte')
+      go(loginRoute(location.hash.slice(1) || 'explore'))
+      return
+    }
+    if (listings.find((item) => item.id === id)?.userId === currentUser.id)
+      return
+    const next = saved.includes(id)
+      ? saved.filter((item) => item !== id)
+      : [...saved, id]
+    setSaved(next)
+    setSavedByUser((items) => ({ ...items, [currentUser.id]: next }))
+    notify(
+      saved.includes(id)
+        ? 'Oferta a fost eliminată din salvate'
+        : 'Oferta a fost salvată',
+    )
+  }
+  const switchUser = (id: string) => {
+    const user = users.find((item) => item.id === id) ?? null
+    if (!user) return
+    save('current-user', user.id)
+    setCurrentUser(user)
+    setOffer(read(`draft-${user.id}`, emptyOffer))
+    setStep(1)
+    setActiveProposal(null)
+    setNewMessage('')
+    go(view === 'login' ? returnTo : 'dashboard')
+  }
+  const logout = () => {
+    save('current-user', '')
+    setCurrentUser(null)
+    setActiveProposal(null)
+    setNewMessage('')
+    setProposalOpen(false)
+    go('home')
+  }
+  const publish = () => {
+    if (
+      !currentUser ||
+      !offer.title.trim() ||
+      !offer.description.trim() ||
+      (!offer.wants.trim() && !offer.openToOffers) ||
+      !offer.location.trim()
+    )
+      return notify('Completează toate câmpurile obligatorii')
+    const listing: Listing = {
+      ...offer,
+      title: offer.title.trim(),
+      description: offer.description.trim(),
+      wants: offer.wants.trim() || 'Deschis la propuneri',
+      location: offer.location.trim(),
+      id: `listing-${crypto.randomUUID()}`,
+      userId: currentUser.id,
+      user: currentUser.name,
+      handle: currentUser.handle,
+      avatar: currentUser.avatar,
+      accent: 'lime',
+      offer: offer.title,
+      createdAt: Date.now(),
+    }
+    setListings((items) => [listing, ...items])
+    setOffer({
+      title: '',
+      category: 'Tehnologie',
+      description: '',
+      wants: '',
+      location: '',
+      remote: true,
+      openToOffers: true,
+    })
+    setStep(1)
+    notify('Oferta a fost publicată')
+    openListing(listing)
+  }
+  const sendProposal = () => {
+    if (!currentUser || !selected) return
+    if (!offeredService.trim()) {
+      setProposalError('Scrie ce poți oferi în schimb.')
+      return
+    }
+    if (selected.userId === currentUser.id)
+      return notify('Nu poți propune un schimb către tine')
+    const proposal: Proposal = {
+      id: `proposal-${crypto.randomUUID()}`,
+      listingId: selected.id,
+      proposerId: currentUser.id,
+      ownerId: selected.userId,
+      offeredService: offeredService.trim(),
+      message: proposalMessage.trim(),
+      status: 'pending',
+      createdAt: Date.now(),
+    }
+    setProposals((items) => [proposal, ...items])
+    setChat((items) => [
+      {
+        id: `message-${crypto.randomUUID()}`,
+        proposalId: proposal.id,
+        senderId: currentUser.id,
+        text:
+          proposalMessage.trim() ||
+          `Bună! Îți propun ${offeredService.trim()} în schimb.`,
+        createdAt: Date.now(),
+      },
+      ...items,
+    ])
+    setProposalOpen(false)
+    setOfferedService('')
+    setProposalMessage('')
+    notify('Propunerea a fost trimisă')
+    go('dashboard')
+  }
+  const updateProposal = (id: string, status: Proposal['status']) => {
+    const proposal = proposals.find((item) => item.id === id)
+    if (
+      !currentUser ||
+      !proposal ||
+      !canTransition(proposal, currentUser.id, status)
+    )
+      return
+    setProposals((items) =>
+      items.map((item) =>
+        item.id === id && canTransition(item, currentUser.id, status)
+          ? { ...item, status }
+          : item,
+      ),
+    )
+    notify(
+      {
+        accepted: 'Propunerea a fost acceptată.',
+        declined: 'Propunerea a fost refuzată.',
+        cancelled: 'Propunerea a fost anulată.',
+        completed: 'Schimbul a fost finalizat.',
+        pending: '',
+      }[status],
+    )
+  }
+  const removeListing = (id: string) => {
+    if (
+      !currentUser ||
+      !listings.some((item) => item.id === id && item.userId === currentUser.id)
+    )
+      return
+    if (
+      !window.confirm(
+        'Ștergi această ofertă? Propunerile și mesajele existente se păstrează.',
+      )
+    )
+      return
+    setSavedByUser((items) =>
+      Object.fromEntries(
+        Object.entries(items).map(([user, ids]) => [
+          user,
+          ids.filter((item) => item !== id),
+        ]),
+      ),
+    )
+    setListings((items) => items.filter((item) => item.id !== id))
+    notify('Oferta a fost ștearsă')
+  }
+  const resetDemo = () => {
+    if (
+      !window.confirm(
+        'Resetezi datele demo? Ofertele publicate, propunerile, mesajele, salvările și ciornele din acest browser vor fi șterse.',
+      )
+    )
+      return
+    for (const key of [
+      'listings',
+      'proposals',
+      'messages',
+      'saved-by-user',
+      'saved',
+      ...users.map((user) => `draft-${user.id}`),
+    ]) {
+      try {
+        localStorage.removeItem(`skillswap-${key}`)
+      } catch {
+        /* State can still be reset for this session. */
+      }
+    }
+    setListings(seedListings)
+    setProposals([])
+    setChat([])
+    setSavedByUser({})
+    setSaved([])
+    setOffer(emptyOffer)
+    setStep(1)
+    setActiveProposal(null)
+    setNewMessage('')
+    go('dashboard')
+    notify('Datele demo au fost resetate.')
+  }
 
-function Login({ onSwitch, onBack }: { onSwitch: (id: string) => void; onBack: () => void }) { return <main className="auth-page"><div className="auth-art"><Logo /><div className="auth-art-copy"><span className="eyebrow">MOD DEMO PENTRU CURS</span><h1>Alege un<br /><em>profil demo.</em></h1><p>Nu sunt necesare parole. Alege un utilizator pentru a explora fluxul complet.</p></div><div className="auth-art-shape">⇄</div></div><div className="auth-form"><button className="back-home" onClick={onBack}><ChevronLeft size={16} /> Înapoi acasă</button><div className="auth-inner"><span className="eyebrow">AUTENTIFICARE DEMO</span><h2>Cine ești azi?</h2><p className="muted">Selectează un profil. Sesiunea este salvată doar în browser.</p>{users.map((user) => <button className="demo-user" key={user.id} onClick={() => onSwitch(user.id)}><Avatar src={user.avatar} name={user.name} size="sm" /><span><b>{user.name}</b><small>{user.email}</small></span><ArrowRight size={16} /></button>)}</div></div></main> }
+  const navigationActive = (target: string) =>
+    view === target || (view === 'detail' && target === 'explore')
 
-function Dashboard({ currentUser, listings, proposals, saved, chat, onSwitch, onOpen, onStatus, onDelete, onOpenListing }: { currentUser: User | null; listings: Listing[]; proposals: Proposal[]; saved: string[]; chat: ChatMessage[]; onSwitch: (id: string) => void; onOpen: (p: Proposal) => void; onStatus: (id: string, status: Proposal['status']) => void; onDelete: (id: string) => void; onOpenListing: (l: Listing) => void }) { if (!currentUser) return null; const own = listings.filter((l) => l.userId === currentUser.id); const received = proposals.filter((p) => p.ownerId === currentUser.id); const sent = proposals.filter((p) => p.proposerId === currentUser.id); const label = (s: Proposal['status']) => ({ pending: 'În așteptare', accepted: 'Acceptată', declined: 'Refuzată', completed: 'Finalizată', cancelled: 'Anulată' })[s]; return <main className="page-pad inner-page dashboard"><div className="dashboard-head"><div><div className="overline"><span className="overline-line" /> CONTUL MEU</div><h1>Bună, <em>{currentUser.name.split(' ')[0]}.</em></h1></div><select value={currentUser.id} onChange={(e) => onSwitch(e.target.value)} aria-label="Schimbă utilizatorul demo">{users.map((user) => <option key={user.id} value={user.id}>{user.name} (demo)</option>)}</select></div><section className="dashboard-section"><div className="section-heading"><h2>Ofertele mele</h2><button className="button button-dark small" onClick={() => location.hash = 'offer'}>+ Ofertă nouă</button></div>{own.length ? <div className="listing-grid">{own.map((listing) => <div key={listing.id}><ListingCard listing={listing} saved={saved.includes(listing.id)} onSave={() => undefined} onSelect={() => onOpenListing(listing)} /><button className="text-action" onClick={() => onDelete(listing.id)}>Șterge oferta</button></div>)}</div> : <p className="muted">Nu ai publicat încă nicio ofertă.</p>}</section><section className="dashboard-section"><h2>Propuneri primite</h2>{received.length ? received.map((proposal) => <ProposalRow key={proposal.id} proposal={proposal} listings={listings} label={label(proposal.status)} onOpen={onOpen} onStatus={onStatus} owner />) : <p className="muted">Nu ai propuneri primite.</p>}</section><section className="dashboard-section"><h2>Propuneri trimise</h2>{sent.length ? sent.map((proposal) => <ProposalRow key={proposal.id} proposal={proposal} listings={listings} label={label(proposal.status)} onOpen={onOpen} onStatus={onStatus} />) : <p className="muted">Nu ai trimis încă propuneri.</p>}</section><section className="dashboard-section"><h2>Oferte salvate</h2><div className="saved-list">{listings.filter((l) => saved.includes(l.id)).map((listing) => <button key={listing.id} onClick={() => onOpenListing(listing)}><Bookmark size={15} /> {listing.title}</button>)}</div></section><button className="button button-plain" onClick={() => onOpen(sent[0] ?? received[0] ?? { id: '' } as Proposal)}><MessageCircle size={16} /> Mesaje ({chat.length})</button></main> }
-function ProposalRow({ proposal, listings, label, onOpen, onStatus, owner }: { proposal: Proposal; listings: Listing[]; label: string; onOpen: (p: Proposal) => void; onStatus: (id: string, status: Proposal['status']) => void; owner?: boolean }) { const listing = listings.find((l) => l.id === proposal.listingId); const person = users.find((u) => u.id === (owner ? proposal.proposerId : proposal.ownerId)); return <article className="proposal-row"><Avatar src={person?.avatar ?? users[0].avatar} name={person?.name ?? 'Utilizator'} size="sm" /><div><b>{person?.name}</b><p><strong>{proposal.offeredService}</strong> în schimbul ofertei „{listing?.title}”</p><small className={`status status-${proposal.status}`}>{label}</small></div><div className="proposal-actions">{owner && proposal.status === 'pending' && <><button onClick={() => onStatus(proposal.id, 'accepted')}>Acceptă</button><button onClick={() => onStatus(proposal.id, 'declined')}>Refuză</button></>}<button onClick={() => onOpen(proposal)}><MessageCircle size={15} /> Mesaje</button></div></article> }
+  if (!ready)
+    return (
+      <main className="page-pad inner-page" aria-busy="true">
+        Se încarcă SkillSwap…
+      </main>
+    )
+  return (
+    <div className="app-shell" id="home">
+      <AnimatePresence>
+      {toast && (
+        <motion.div className="toast" role="status" key={toast} style={{ x: '-50%' }}
+          initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, transition: transition(reduce ? 0 : duration.exit) }}>
+          <Check size={17} /> {toast}
+        </motion.div>
+      )}
+      </AnimatePresence>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        Sari la conținut
+      </a>
+      <header className="site-header">
+        <a className="logo-button" href="#home">
+          <Logo />
+        </a>
+        <nav className="desktop-nav" aria-label="Navigare principală">
+          {[
+            ['explore', 'Explorează'],
+            ['how', 'Cum funcționează'],
+            ['community', 'Comunitate'],
+          ].map(([target, label]) => (
+            <a
+              key={target}
+              href={`#${target}`}
+              aria-current={
+                navigationActive(target)
+                  ? view === target ? 'page' : 'location'
+                  : undefined
+              }
+            >
+              {label}
+              {navigationActive(target) && (
+                <motion.span className="nav-indicator" layoutId="active-navigation" transition={transition(duration.card)} />
+              )}
+            </a>
+          ))}
+        </nav>
+        <div className="header-actions">
+          {currentUser ? (
+            <div
+              className="account-control"
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget))
+                  setAccountOpen(false)
+              }}
+            >
+              <button
+                className="login-link"
+                aria-expanded={accountOpen}
+                aria-controls="account-menu"
+                onClick={() => setAccountOpen(!accountOpen)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowDown') return
+                  event.preventDefault()
+                  setAccountOpen(true)
+                  requestAnimationFrame(() => document.querySelector<HTMLAnchorElement>('#account-menu a')?.focus())
+                }}
+              >
+                <UserRound size={15} /> {currentUser.name.split(' ')[0]}{' '}
+                <ChevronDown size={13} />
+              </button>
+              <AnimatePresence>
+              {accountOpen && (
+                <MotionMenu
+                  className="account-menu"
+                  id="account-menu"
+                  aria-label="Contul meu"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      setAccountOpen(false)
+                      document
+                        .querySelector<HTMLButtonElement>(
+                          '.account-control>button',
+                        )
+                        ?.focus()
+                    }
+                  }}
+                >
+                  <a href="#dashboard">Contul meu</a>
+                  <a href="#dashboard/my-listings">Ofertele mele</a>
+                  <a href="#dashboard/exchanges">Schimburile mele</a>
+                  <a href="#dashboard/saved-listings">Oferte salvate</a>
+                  <a href="#messages">Mesaje</a>
+                  <a
+                    href={`#${loginRoute(view === 'login' ? returnTo : view === 'detail' && selected ? `detail/${selected.id}` : view, true)}`}
+                  >
+                    Schimbă profilul demo
+                  </a>
+                  <button onClick={logout}>Deconectare</button>
+                </MotionMenu>
+              )}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <a className="login-link" href="#login">
+              Conectare
+            </a>
+          )}
+          <button
+            className="button button-dark small"
+            onClick={() => requireSession('offer')}
+          >
+            Publică o ofertă <Plus size={15} />
+          </button>
+          <button
+            className="mobile-menu"
+            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-navigation"
+            aria-label={mobileOpen ? 'Închide meniul' : 'Deschide meniul'}
+          >
+            {mobileOpen ? <X /> : <Menu />}
+          </button>
+        </div>
+        <AnimatePresence>
+        {mobileOpen && (
+          <MotionMenu
+            className="mobile-nav"
+            id="mobile-navigation"
+            aria-label="Navigare mobilă"
+          >
+            {[
+              ['home', 'Acasă'],
+              ['explore', 'Explorează'],
+              ['how', 'Cum funcționează'],
+              ['community', 'Comunitate'],
+              ...(currentUser
+                ? [
+                    ['dashboard', 'Contul meu'],
+                    ['dashboard/my-listings', 'Ofertele mele'],
+                    ['dashboard/exchanges', 'Schimburile mele'],
+                    ['dashboard/saved-listings', 'Oferte salvate'],
+                    ['messages', 'Mesaje'],
+                    [
+                      loginRoute(
+                        view === 'login'
+                          ? returnTo
+                          : view === 'detail' && selected
+                            ? `detail/${selected.id}`
+                            : view,
+                        true,
+                      ),
+                      'Schimbă profilul demo',
+                    ],
+                  ]
+                : [['login', 'Conectare']]),
+            ].map(([target, label]) => (
+              <a
+                key={target}
+                href={`#${target}`}
+                aria-current={
+                  navigationActive(target)
+                    ? view === target ? 'page' : 'location'
+                    : undefined
+                }
+                onClick={() => setMobileOpen(false)}
+              >
+                {label}
+                <ArrowRight size={16} />
+              </a>
+            ))}
+            {currentUser && <button onClick={logout}>Deconectare</button>}
+          </MotionMenu>
+        )}
+        </AnimatePresence>
+      </header>
+      <motion.div id="main-content" tabIndex={-1} initial={false} animate={routeAnimation}>
+        {view === 'home' && (
+          <main>
+            <HeroEntrance className="hero homepage-hero page-pad">
+              <div className="hero-copy">
+                <h1 data-hero-part>
+                  <span>Oferă ce știi.</span>{' '}
+                  <em>Primește ce{' '}<br />ai nevoie.</em>
+                </h1>
+                <p data-hero-part>
+                  Reparații, lecții, idei. Oferă o abilitate și găsește pe
+                  cineva care te poate ajuta, fără bani.
+                </p>
+                <div className="hero-actions" data-hero-part>
+                  <button
+                    className="button button-blue"
+                    onClick={() => go('explore')}
+                  >
+                    Explorează ofertele <ArrowRight size={18} />
+                  </button>
+                  <button
+                    className="button button-plain"
+                    onClick={() => requireSession('offer')}
+                  >
+                    Publică o ofertă <Plus size={17} />
+                  </button>
+                </div>
+              </div>
+              <ExchangeBoard listings={listings} />
+            </HeroEntrance>
+            <Reveal className="featured homepage-featured page-pad">
+              <div className="section-heading">
+                <div>
+                  <h2>Ce poți găsi aici</h2>
+                </div>
+                <a className="text-action" href="#explore">
+                  Vezi toate ofertele <ArrowUpRight size={18} />
+                </a>
+              </div>
+              <OffersCarousel
+                listings={listings}
+                renderCard={(listing, duplicate) => (
+                  <ListingCard
+                    key={listing.id}
+                    listing={listing}
+                    visualDuplicate={duplicate}
+                    isOwner={currentUser?.id === listing.userId}
+                    saved={saved.includes(listing.id)}
+                    onSave={() => toggleSaved(listing.id)}
+                    onSelect={() => openListing(listing)}
+                  />
+                )}
+              />
+            </Reveal>
+            <HomeHowItWorks listings={listings} />
+            <MemberSpotlight listings={listings} />
+          </main>
+        )}
 
-function Messages({ currentUser, proposals, chat, activeProposal, setActiveProposal, newMessage, setNewMessage, onSend }: { currentUser: User; proposals: Proposal[]; chat: ChatMessage[]; activeProposal: string | null; setActiveProposal: (id: string) => void; newMessage: string; setNewMessage: (v: string) => void; onSend: () => void }) { const mine = proposals.filter((p) => p.proposerId === currentUser.id || p.ownerId === currentUser.id); const active = mine.find((p) => p.id === activeProposal) ?? mine[0]; const related = chat.filter((m) => m.proposalId === active?.id).sort((a, b) => a.createdAt - b.createdAt); return <main className="page-pad inner-page messages-page"><div className="overline"><span className="overline-line" /> MESAJE</div><h1>Vorbește despre<br /><em>schimbul tău.</em></h1><div className="messages-layout"><aside>{mine.map((proposal) => { const other = users.find((u) => u.id === (proposal.proposerId === currentUser.id ? proposal.ownerId : proposal.proposerId)); return <button key={proposal.id} className={proposal.id === active?.id ? 'selected' : ''} onClick={() => setActiveProposal(proposal.id)}><Avatar src={other?.avatar ?? users[0].avatar} name={other?.name ?? 'Utilizator'} size="sm" /><span><b>{other?.name}</b><small>{proposal.status === 'pending' ? 'În așteptare' : 'Schimb activ'}</small></span></button> })}</aside><section className="conversation">{active ? <><div className="conversation-head"><b>{users.find((u) => u.id === (active.proposerId === currentUser.id ? active.ownerId : active.proposerId))?.name}</b><small>Propunere: {active.offeredService}</small></div><div className="conversation-body">{related.map((message) => <div key={message.id} className={`chat-message ${message.senderId === currentUser.id ? 'mine' : ''}`}>{message.text}</div>)}</div><div className="conversation-compose"><input value={newMessage} onChange={(e) => setNewMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSend() }} placeholder="Scrie un mesaj..." /><button className="button button-blue" onClick={onSend} aria-label="Trimite mesaj"><Send size={16} /></button></div></> : <p className="muted">Nu ai încă o conversație.</p>}</section></div></main> }
+        {view === 'explore' && (
+          <main className="page-pad inner-page explore-page">
+            <div className="explore-intro">
+              <div>
+                <div className="overline">
+                  <span className="overline-line" /> DESCOPERĂ OFERTE
+                </div>
+                <h1>Explorează ofertele</h1>
+              </div>
+              <p>
+                Descoperă servicii oferite de alți oameni și propune un schimb.
+              </p>
+            </div>
+            <div className="explore-layout">
+              <aside
+                className="filter-sidebar"
+                aria-label="Categorii de abilități"
+              >
+                <span className="micro-label">Explorează după categorie</span>
+                {categories.map((item) => (
+                  <button
+                    key={item}
+                    onClick={() => setCategory(item)}
+                    aria-pressed={category === item}
+                    className={category === item ? 'selected' : ''}
+                  >
+                    <span className="category-name">{item}</span>
+                    <span className="category-count">
+                      {item === categories[0]
+                        ? listings.length
+                        : listings.filter(
+                            (listing) => listing.category === item,
+                          ).length}
+                    </span>
+                  </button>
+                ))}
+                <div className="sidebar-note">
+                  <Sparkles size={17} />
+                  <b>Ai ceva de oferit?</b>
+                  <p>Împărtășește un lucru pe care îl știi bine.</p>
+                  <button onClick={() => requireSession('offer')}>
+                    Oferă o abilitate <ArrowRight size={14} />
+                  </button>
+                </div>
+              </aside>
+              <div className="results">
+                <div className="explore-toolbar">
+                  <div className="search-box">
+                    <Search size={19} aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Caută servicii, abilități sau persoane..."
+                      aria-label="Caută oferte"
+                    />
+                  </div>
+                  <label className="mobile-category">
+                    <span className="sr-only">Categorie</span>
+                    <select
+                      value={category}
+                      onChange={(event) => setCategory(event.target.value)}
+                    >
+                      {categories.map((item) => (
+                        <option key={item} value={item}>
+                          {item} (
+                          {item === categories[0]
+                            ? listings.length
+                            : listings.filter(
+                                (listing) => listing.category === item,
+                              ).length}
+                          )
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </label>
+                </div>
+                <div className="results-meta">
+                  <p className="results-count" role="status">
+                    <b>{filtered.length}</b>{' '}
+                    {filtered.length === 1
+                      ? 'ofertă disponibilă'
+                      : 'oferte disponibile'}
+                  </p>
+                  <label className="sort-control">
+                    <span className="sr-only">Sortează ofertele</span>
+                    <select
+                      value={sortOrder}
+                      onChange={(event) => setSortOrder(event.target.value)}
+                    >
+                      <option value="newest">Cele mai recente</option>
+                      <option value="oldest">Cele mai vechi</option>
+                      <option value="title">Titlu: A–Z</option>
+                    </select>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </label>
+                </div>
+                {filtered.length ? (
+                  <div className="listing-grid explore-grid">
+                    {filtered.map((listing) => (
+                      <ListingCard
+                        key={listing.id}
+                        listing={listing}
+                        isOwner={currentUser?.id === listing.userId}
+                        saved={saved.includes(listing.id)}
+                        onSave={() => toggleSaved(listing.id)}
+                        onSelect={() => openListing(listing)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="empty-state">
+                    <Search size={28} />
+                    <h2>Nu am găsit oferte.</h2>
+                    <p>Încearcă alte cuvinte sau alege o altă categorie.</p>
+                    <button
+                      className="button button-blue"
+                      onClick={() => {
+                        setQuery('')
+                        setCategory(categories[0])
+                      }}
+                    >
+                      Resetează filtrele
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </main>
+        )}
+        {view === 'detail' && selected && (
+          <Detail
+            listing={selected}
+            currentUser={currentUser}
+            saved={saved.includes(selected.id)}
+            onSave={() => toggleSaved(selected.id)}
+            onPropose={() => {
+              if (currentUser?.id === selected.userId) go('dashboard/received')
+              else if (currentUser) setProposalOpen(true)
+              else {
+                go(loginRoute(`detail/${selected.id}`))
+              }
+            }}
+          />
+        )}
+        {view === 'detail' && !selected && (
+          <main className="page-pad inner-page empty-state">
+            <h1>Oferta nu mai este disponibilă.</h1>
+            <a className="button button-blue" href="#explore">
+              Explorează ofertele
+            </a>
+          </main>
+        )}
+        {view === 'offer' && (
+          <OfferPage
+            step={step}
+            setStep={setStep}
+            offer={offer}
+            setOffer={setOffer}
+            publish={publish}
+            currentUser={currentUser}
+          />
+        )}
+        {view === 'login' && (
+          <Login
+            onSwitch={switchUser}
+            currentUser={currentUser}
+            destination={returnTo}
+          />
+        )}
+        {view === 'dashboard' && (
+          <Dashboard
+            currentUser={currentUser}
+            listings={listings}
+            proposals={proposals}
+            saved={saved}
+            chat={chat}
+            onReset={resetDemo}
+            onSave={toggleSaved}
+            onSwitch={switchUser}
+            onOpen={(proposal) => {
+              setActiveProposal(proposal.id)
+              go('messages')
+            }}
+            onStatus={updateProposal}
+            onDelete={removeListing}
+            onOpenListing={(listing) => {
+              openListing(listing)
+            }}
+          />
+        )}
+        {view === 'messages' && currentUser && (
+          <Messages
+            listings={listings}
+            currentUser={currentUser}
+            proposals={proposals}
+            chat={chat}
+            activeProposal={activeProposal}
+            setActiveProposal={setActiveProposal}
+            newMessage={newMessage}
+            setNewMessage={setNewMessage}
+            onSend={() => {
+              const target =
+                proposals.find(
+                  (p) =>
+                    p.id === activeProposal &&
+                    (p.ownerId === currentUser.id ||
+                      p.proposerId === currentUser.id),
+                ) ??
+                proposals.find(
+                  (p) =>
+                    p.ownerId === currentUser.id ||
+                    p.proposerId === currentUser.id,
+                )
+              if (!newMessage.trim() || !target) return
+              setChat((items) => [
+                ...items,
+                {
+                  id: `message-${crypto.randomUUID()}`,
+                  proposalId: target.id,
+                  senderId: currentUser.id,
+                  text: newMessage.trim(),
+                  createdAt: Date.now(),
+                },
+              ])
+              setNewMessage('')
+            }}
+          />
+        )}
+        {view === 'how' && (
+          <main className="how-page">
+            <HowSection standalone onExplore={() => go('explore')} />
+          </main>
+        )}
+        {view === 'community' && <CommunityPage listings={listings} />}
+        <AnimatePresence>
+        {selected && proposalOpen && (
+          <ProposalDialog onDismiss={() => setProposalOpen(false)}>
+            <div className="proposal-modal">
+              <button
+                className="modal-close"
+                onClick={() => setProposalOpen(false)}
+                aria-label="Închide"
+              >
+                <X />
+              </button>
+              <span className="eyebrow">PROPUNE UN SCHIMB</span>
+              <h2 id="proposal-title">Propune un schimb</h2>
+              <p className="proposal-context">
+                Pentru oferta „{selected.title}” a lui {selected.user}.
+              </p>
+              <label>
+                Ce poți oferi în schimb?
+                <textarea
+                  value={offeredService}
+                  onChange={(e) => {
+                    setOfferedService(e.target.value)
+                    setProposalError('')
+                  }}
+                  aria-invalid={!!proposalError}
+                  aria-describedby={
+                    proposalError ? 'proposal-error' : undefined
+                  }
+                  maxLength={1000}
+                  autoFocus
+                  rows={3}
+                  placeholder="Ex.: Îți ofer lecții de chitară..."
+                />
+              </label>
+              <label>
+                Mesaj personal (opțional){' '}
+                <textarea
+                  value={proposalMessage}
+                  onChange={(e) => setProposalMessage(e.target.value)}
+                  maxLength={2000}
+                  rows={4}
+                  placeholder="Spune-i de ce vi s-ar potrivi schimbul..."
+                />
+              </label>
+              <p className="form-error" id="proposal-error" role="alert">
+                {proposalError}
+              </p>
+              <button
+                className="button button-blue full"
+                onClick={sendProposal}
+              >
+                Trimite propunerea <Send size={16} />
+              </button>
+            </div>
+          </ProposalDialog>
+        )}
+        </AnimatePresence>
+      </motion.div>
+      <Footer
+        currentUser={currentUser}
+        onOffer={() => requireSession('offer')}
+      />
+    </div>
+  )
+}
 
-function HowSection({ onExplore }: { onExplore: () => void }) { return <section className="how-section page-pad"><div className="section-heading"><div><div className="overline"><span className="overline-line" /> FĂRĂ BANI</div><h2>Trei pași către<br /><em>un schimb bun.</em></h2></div><p>Pornește de la ce știi, rămâi curios și fii deschis către oameni noi.</p></div><div className="steps"><div className="step"><span className="step-number">01</span><h3>Spune ce știi să faci.</h3><p>Orice abilitate poate fi utilă cuiva.</p></div><div className="step"><span className="step-number">02</span><h3>Găsește ce ai nevoie.</h3><p>Caută oameni cu o ofertă potrivită.</p></div><div className="step"><span className="step-number">03</span><h3>Propune un schimb.</h3><p>Vorbiți, acceptați și ajutați-vă reciproc.</p></div></div><button className="button button-dark" onClick={onExplore}>Explorează ofertele <ArrowUpRight size={17} /></button></section> }
-function CommunitySection() { return <section className="community page-pad"><div className="community-copy"><div className="overline"><span className="overline-line" /> OAMENII DIN SPATELE OFERTELOR</div><h2>Oameni diferiți.<br /><em>Abilități care se completează.</em></h2><p>Fiecare știe să facă ceva. Pe SkillSwap, lucrurile pe care le știi pot fi utile altcuiva.</p></div><div className="portrait-collage"><Avatar src={users[0].avatar} name="Milo" size="lg" /><Avatar src={users[1].avatar} name="Jules" size="lg" /><Avatar src={users[2].avatar} name="Nadia" size="lg" /></div></section> }
-function Footer() { return <footer className="footer page-pad"><div className="footer-top"><Logo /><p>Lucruri utile, schimbate<br />între oameni.</p><div className="footer-links"><div><span className="micro-label">Explorează</span><button>Toate abilitățile</button><button>Comunitate</button><button>Cum funcționează</button></div><div><span className="micro-label">Contul meu</span><button>Oferă o abilitate</button><button>Mesaje</button></div></div></div><div className="footer-bottom"><span>© 2026 SkillSwap</span><span>Creat pentru cei curioși <Heart size={13} fill="currentColor" /></span><Link2 size={16} /></div></footer> }
+function Detail({
+  listing,
+  currentUser,
+  saved,
+  onSave,
+  onPropose,
+}: {
+  listing: Listing
+  currentUser: User | null
+  saved: boolean
+  onSave: () => void
+  onPropose: () => void
+}) {
+  const isOwner = currentUser?.id === listing.userId
+  return (
+    <main className="page-pad inner-page listing-detail">
+      <a className="back-home detail-back" href="#explore">
+        <ChevronLeft size={17} aria-hidden="true" /> Înapoi la oferte
+      </a>
+      <article className="detail-page listing-detail-layout">
+        <header className={`detail-banner card-${listing.accent}`}>
+          <span className="eyebrow">{listing.category}</span>
+          <h1>{listing.title}</h1>
+          <div className="detail-user">
+            <Avatar src={listing.avatar} name={listing.user} size="md" />
+            <div>
+              <b>{listing.user}</b>
+              {listing.handle && <span>{listing.handle}</span>}
+            </div>
+          </div>
+        </header>
+        <aside className="exchange-panel" aria-labelledby="exchange-heading">
+          <span className="eyebrow">ABILITĂȚI, FĂRĂ BANI</span>
+          <h2 id="exchange-heading">
+            {isOwner ? 'Gestionează oferta' : 'Ce poți oferi în schimb?'}
+          </h2>
+          <div className="exchange-summary">
+            <span className="micro-label">Abilitatea căutată în schimb</span>
+            <p>{listing.wants}</p>
+          </div>
+          <p className="exchange-note">
+            {isOwner
+              ? 'Urmărește propunerile primite și discută cu cei interesați de oferta ta.'
+              : listing.openToOffers
+                ? 'Ai și altceva de oferit? Poți propune o altă abilitate și discuta detaliile împreună.'
+                : 'Spune ce poți oferi și stabiliți împreună detaliile schimbului.'}
+          </p>
+          <button className="button button-blue full" onClick={onPropose}>
+            {isOwner ? 'Vezi propunerile' : 'Propune un schimb'}{' '}
+            <Send size={16} aria-hidden="true" />
+          </button>
+          {!currentUser && (
+            <p className="exchange-session-note">
+              Vei alege un profil demo pentru a continua.
+            </p>
+          )}
+          {!isOwner && (
+            <button
+              className={`detail-save ${saved ? 'saved' : ''}`}
+              onClick={onSave}
+              aria-pressed={saved}
+            >
+              <motion.span
+                key={String(saved)}
+                initial={{ opacity: 0.45 }}
+                animate={{ opacity: 1 }}
+                transition={transition(duration.feedback)}
+              >
+                <Bookmark
+                  size={17}
+                  fill={saved ? 'currentColor' : 'none'}
+                  aria-hidden="true"
+                />
+              </motion.span>
+              {saved ? 'Elimină din salvate' : 'Salvează oferta'}
+            </button>
+          )}
+        </aside>
+        <div className="detail-body">
+          <section aria-labelledby="description-heading">
+            <h2 id="description-heading">Despre ofertă</h2>
+            <p className="detail-description">{listing.description}</p>
+          </section>
+          <div className="detail-exchange">
+            <div>
+              <span className="micro-label">Oferă</span>
+              <strong>{listing.offer}</strong>
+            </div>
+            <ArrowRight size={22} aria-hidden="true" />
+            <div>
+              <span className="micro-label">Caută în schimb</span>
+              <strong>{listing.wants}</strong>
+            </div>
+          </div>
+          <dl className="detail-meta">
+            <div>
+              <dt>
+                <MapPin size={16} aria-hidden="true" /> Locație
+              </dt>
+              <dd>{listing.location}</dd>
+            </div>
+            <div>
+              <dt>Formatul serviciului</dt>
+              <dd>
+                {listing.remote ? 'La distanță și în persoană' : 'În persoană'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </article>
+    </main>
+  )
+}
+
+function OfferPage({
+  step,
+  setStep,
+  offer,
+  setOffer,
+  publish,
+  currentUser,
+}: {
+  step: number
+  setStep: (n: number) => void
+  offer: OfferDraft
+  setOffer: (v: OfferDraft) => void
+  publish: () => void
+  currentUser: User | null
+}) {
+  const [error, setError] = useState('')
+  const reduce = useReducedMotion()
+  const update = (key: keyof OfferDraft, value: string | boolean) => {
+    setError('')
+    setOffer({ ...offer, [key]: value })
+  }
+  const advance = () => {
+    const message =
+      step === 1 && (!offer.title.trim() || !offer.description.trim())
+        ? 'Completează titlul și descrierea ofertei.'
+        : step === 2 && !offer.wants.trim() && !offer.openToOffers
+          ? 'Spune ce ai vrea să primești în schimb.'
+          : step === 3 && !offer.location.trim()
+            ? 'Completează orașul sau zona în care ești disponibil.'
+            : ''
+    setError(message)
+    if (!message) setStep(step + 1)
+  }
+  if (!currentUser)
+    return (
+      <main className="auth-inner inner-page">
+        <h2>Conectează-te pentru a publica</h2>
+        <p>Folosește unul dintre conturile demo pentru a continua.</p>
+      </main>
+    )
+  return (
+    <main className="page-pad inner-page offer-page">
+      <div className="offer-header">
+        <div>
+          <div className="overline">
+            <span className="overline-line" /> PUBLICĂ O OFERTĂ
+          </div>
+          <h1>Publică o ofertă</h1>
+        </div>
+        <p>
+          Pasul {step} din 4. Completează oferta, apoi verifică previzualizarea.
+        </p>
+      </div>
+      <div className="stepper">
+        {['Ce oferi', 'Ce cauți în schimb', 'Detalii', 'Previzualizare'].map(
+          (item, index) => (
+            <div
+              key={item}
+              aria-current={step === index + 1 ? 'step' : undefined}
+              className={
+                step === index + 1 ? 'current' : step > index + 1 ? 'done' : ''
+              }
+            >
+              <span>
+                {step > index + 1 ? <Check size={14} /> : `0${index + 1}`}
+              </span>
+              {item}
+            </div>
+          ),
+        )}
+      </div>
+      <div className="offer-form">
+        <motion.div className="form-card" key={step}
+          initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          transition={transition(duration.page)}>
+          {step === 1 && (
+            <>
+              <span className="eyebrow">PASUL UNU / PATRU</span>
+              <h2>
+                Ce știi să faci <em>foarte bine?</em>
+              </h2>
+              <label>
+                Titlul ofertei
+                <input
+                  maxLength={100}
+                  value={offer.title}
+                  aria-invalid={!!error && !offer.title.trim()}
+                  aria-describedby={error ? 'offer-error' : undefined}
+                  onChange={(e) => update('title', e.target.value)}
+                  placeholder="Ex.: Repar biciclete"
+                />
+              </label>
+              <label>
+                Categorie
+                <select
+                  value={offer.category}
+                  onChange={(e) => update('category', e.target.value)}
+                >
+                  {categories.slice(1).map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Descriere
+                <textarea
+                  maxLength={3000}
+                  value={offer.description}
+                  aria-invalid={!!error && !offer.description.trim()}
+                  aria-describedby={error ? 'offer-error' : undefined}
+                  onChange={(e) => update('description', e.target.value)}
+                  rows={5}
+                  placeholder="Descrie oferta ta pe scurt..."
+                />
+              </label>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <span className="eyebrow">PASUL DOI / PATRU</span>
+              <h2>
+                Ce ai vrea să <em>primești în schimb?</em>
+              </h2>
+              <label>
+                Ce cauți în schimb {offer.openToOffers && '(opțional)'}
+                <input
+                  maxLength={200}
+                  value={offer.wants}
+                  aria-invalid={!!error && !offer.wants.trim() && !offer.openToOffers}
+                  aria-describedby={error ? 'offer-error' : undefined}
+                  onChange={(e) => update('wants', e.target.value)}
+                  placeholder="Ex.: Lecții de chitară"
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={offer.openToOffers}
+                  onChange={(e) => update('openToOffers', e.target.checked)}
+                />{' '}
+                Sunt deschis și la alte propuneri.
+              </label>
+              <p className="form-hint">
+                Poți lăsa câmpul liber dacă vrei să primești idei de schimb.
+              </p>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <span className="eyebrow">PASUL TREI / PATRU</span>
+              <h2>
+                Unde poți oferi <em>acest serviciu?</em>
+              </h2>
+              <label>
+                Locație
+                <input
+                  maxLength={100}
+                  value={offer.location}
+                  aria-invalid={!!error && !offer.location.trim()}
+                  aria-describedby={error ? 'offer-error' : undefined}
+                  onChange={(e) => update('location', e.target.value)}
+                  placeholder="Oraș sau zonă"
+                />
+              </label>
+              <label>
+                Disponibilitate
+                <select
+                  value={offer.remote ? 'remote' : 'in-person'}
+                  onChange={(e) =>
+                    update('remote', e.target.value === 'remote')
+                  }
+                >
+                  <option value="remote">La distanță și în persoană</option>
+                  <option value="in-person">Doar în persoană</option>
+                </select>
+              </label>
+            </>
+          )}
+          {step === 4 && (
+            <>
+              <span className="eyebrow">PREVIZUALIZARE</span>
+              <h2>Verifică oferta</h2>
+              <div className="preview-card">
+                <span className="eyebrow">{offer.category}</span>
+                <h3>{offer.title}</h3>
+                <p>{offer.description}</p>
+                <div className="exchange-row">
+                  <strong>{offer.title}</strong>
+                  <ArrowRight size={18} />
+                  <strong>{offer.wants || 'Deschis la propuneri'}</strong>
+                </div>
+                <small>
+                  {offer.location} ·{' '}
+                  {offer.remote ? 'La distanță și în persoană' : 'În persoană'}
+                  {offer.openToOffers ? ' · Deschis la alte propuneri' : ''}
+                </small>
+              </div>
+            </>
+          )}
+        </motion.div>
+        <div className="form-actions">
+          <p className="form-error" id="offer-error" role="alert" aria-atomic="true">
+            {error}
+          </p>
+          {step > 1 && (
+            <button
+              className="button button-plain"
+              onClick={() => { setError(''); setStep(step - 1) }}
+            >
+              Înapoi
+            </button>
+          )}
+          {step < 4 ? (
+            <button className="button button-blue" onClick={advance}>
+              Continuă <ArrowRight size={17} />
+            </button>
+          ) : (
+            <button className="button button-lime" onClick={publish}>
+              Publică oferta <Check size={17} />
+            </button>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}
+
+function Login({
+  onSwitch,
+  currentUser,
+  destination,
+}: {
+  onSwitch: (id: string) => void
+  currentUser: User | null
+  destination: string
+}) {
+  return (
+    <main className="demo-login-page page-pad">
+      <a className="back-home demo-login-back" href="#explore">
+        <ChevronLeft size={17} /> Înapoi la oferte
+      </a>
+      <div className="demo-login-layout">
+        <div className="demo-login-copy">
+          <div className="overline">
+            <span className="overline-line" />{' '}
+            {currentUser
+              ? 'SCHIMBĂ PROFILUL DEMO'
+              : 'BINE AI VENIT PE SKILLSWAP'}
+          </div>
+          <h1>Alege un profil demo</h1>
+          <p>
+            Alege un profil pentru a testa funcționalitățile SkillSwap. Nu ai
+            nevoie de parolă.
+          </p>
+          {destination === 'offer' && (
+            <p className="demo-login-context">
+              Selectează un cont pentru a publica o ofertă.
+            </p>
+          )}
+          {currentUser && (
+            <p className="demo-login-context">
+              Ești conectat ca <strong>{currentUser.name}</strong>. Alege
+              profilul cu care vrei să continui.
+            </p>
+          )}
+        </div>
+        <section className="demo-profile-panel" aria-label="Alege un cont demo">
+          <div className="demo-profile-heading">
+            <span className="eyebrow">TREI OAMENI, ABILITĂȚI DIFERITE</span>
+            <span aria-hidden="true">⇄</span>
+          </div>
+          <div className="demo-profile-list">
+            {users.map((user) => (
+              <button
+                className="demo-user"
+                key={user.id}
+                onClick={() => onSwitch(user.id)}
+                aria-label={`Continuă ca ${user.name}`}
+              >
+                <Avatar src={user.avatar} name={user.name} size="md" />
+                <span>
+                  <b>{user.name}</b>
+                  <small>
+                    {
+                      seedListings.find((listing) => listing.userId === user.id)
+                        ?.offer
+                    }
+                  </small>
+                  {currentUser?.id === user.id && (
+                    <small className="demo-active-profile">Profil activ</small>
+                  )}
+                </span>
+                <ArrowRight size={19} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <p className="demo-storage-note">
+            Mod demonstrativ. Datele sunt salvate doar în acest browser.
+          </p>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function Dashboard({
+  currentUser,
+  listings,
+  proposals,
+  saved,
+  chat,
+  onSave,
+  onSwitch,
+  onOpen,
+  onStatus,
+  onDelete,
+  onOpenListing,
+  onReset,
+}: {
+  currentUser: User | null
+  listings: Listing[]
+  proposals: Proposal[]
+  saved: string[]
+  chat: ChatMessage[]
+  onSave: (id: string) => void
+  onSwitch: (id: string) => void
+  onOpen: (p: Proposal) => void
+  onStatus: (id: string, status: Proposal['status']) => void
+  onDelete: (id: string) => void
+  onOpenListing: (l: Listing) => void
+  onReset: () => void
+}) {
+  if (!currentUser) return null
+  const own = listings.filter((l) => l.userId === currentUser.id)
+  const mine = proposals.filter(
+    (p) => p.ownerId === currentUser.id || p.proposerId === currentUser.id,
+  )
+  const received = mine.filter(
+    (p) => p.ownerId === currentUser.id && p.status !== 'accepted',
+  )
+  const sent = mine.filter(
+    (p) => p.proposerId === currentUser.id && p.status !== 'accepted',
+  )
+  const active = mine.filter((p) => p.status === 'accepted')
+  const proposalRows = (items: Proposal[], empty: string) =>
+    items.length ? (
+      items.map((proposal) => (
+        <ProposalRow
+          key={proposal.id}
+          proposal={proposal}
+          listings={listings}
+          onOpen={onOpen}
+          onStatus={onStatus}
+          owner={proposal.ownerId === currentUser.id}
+        />
+      ))
+    ) : (
+      <p className="account-empty">{empty}</p>
+    )
+  return (
+    <main className="page-pad inner-page dashboard">
+      <div className="dashboard-head">
+        <div>
+          <div className="overline">
+            <span className="overline-line" /> CONTUL MEU · PROFIL DEMO
+          </div>
+          <h1>
+            Bună, <em>{currentUser.name.split(' ')[0]}.</em>
+          </h1>
+          <p className="muted">
+            {currentUser.handle} · {currentUser.location}
+          </p>
+          <p className="profile-bio">{currentUser.bio}</p>
+        </div>
+        <label className="profile-switch">
+          Profil demo
+          <select
+            aria-label="Profil demo"
+            value={currentUser.id}
+            onChange={(e) => onSwitch(e.target.value)}
+          >
+            {users.map((user) => (
+              <option key={user.id} value={user.id}>
+                {user.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <nav className="account-tabs" aria-label="Secțiunile contului">
+        <a href="#dashboard/my-listings">Ofertele mele</a>
+        <a href="#dashboard/received">Primite</a>
+        <a href="#dashboard/sent">Trimise</a>
+        <a href="#dashboard/active">Schimburi active</a>
+        <a href="#dashboard/saved-listings">Salvate</a>
+        <a href="#messages">Mesaje</a>
+      </nav>
+      <div id="exchanges">
+        <section id="received" className="dashboard-section">
+          <h2>Propuneri primite</h2>
+          {proposalRows(
+            received,
+            'Nu ai propuneri primite. Ceilalți membri îți pot propune un schimb din ofertele tale.',
+          )}
+        </section>
+        <section id="sent" className="dashboard-section">
+          <h2>Propuneri trimise</h2>
+          {proposalRows(
+            sent,
+            'Nu ai trimis încă propuneri. Deschide o ofertă din Explorează pentru a începe.',
+          )}
+        </section>
+        <section id="active" className="dashboard-section">
+          <h2>Schimburi active</h2>
+          {proposalRows(
+            active,
+            'Schimburile acceptate vor apărea aici. Stabiliți detaliile în conversație.',
+          )}
+        </section>
+      </div>
+      <section id="my-listings" className="dashboard-section">
+        <div className="section-heading">
+          <h2>Ofertele mele</h2>
+          <a className="button button-dark small" href="#offer">
+            <Plus size={16} /> Ofertă nouă
+          </a>
+        </div>
+        {own.length ? (
+          <div className="listing-grid account-offers">
+            {own.map((listing) => (
+              <div key={listing.id}>
+                <ListingCard
+                  listing={listing}
+                  isOwner
+                  saved={false}
+                  onSave={() => {}}
+                  onSelect={() => onOpenListing(listing)}
+                />
+                <button
+                  className="text-action delete-action"
+                  onClick={() => onDelete(listing.id)}
+                >
+                  Șterge oferta
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="account-empty">
+            Nu ai publicat încă nicio ofertă. Folosește „Ofertă nouă” pentru a
+            începe.
+          </p>
+        )}
+      </section>
+      <section id="saved-listings" className="dashboard-section">
+        <h2>Oferte salvate</h2>
+        <div className="saved-list">
+          {!listings.some(
+            (l) => saved.includes(l.id) && l.userId !== currentUser.id,
+          ) && (
+            <p className="account-empty">
+              Salvează ofertele care te interesează folosind semnul de carte.
+            </p>
+          )}
+          {listings
+            .filter((l) => saved.includes(l.id) && l.userId !== currentUser.id)
+            .map((listing) => (
+              <div key={listing.id}>
+                <button onClick={() => onOpenListing(listing)}>
+                  <Bookmark size={15} /> {listing.title}
+                </button>
+                <button
+                  className="text-action"
+                  onClick={() => onSave(listing.id)}
+                >
+                  Elimină din salvate
+                </button>
+              </div>
+            ))}
+        </div>
+      </section>
+      <div className="demo-tools">
+        <p>
+          Datele demo sunt păstrate doar în acest browser.{' '}
+          {
+            chat.filter((message) =>
+              mine.some((proposal) => proposal.id === message.proposalId),
+            ).length
+          }{' '}
+          mesaje în conversațiile tale.
+        </p>
+        <button className="text-action" onClick={onReset}>
+          Resetează datele demo
+        </button>
+      </div>
+    </main>
+  )
+}
+function ProposalRow({
+  proposal,
+  listings,
+  onOpen,
+  onStatus,
+  owner,
+}: {
+  proposal: Proposal
+  listings: Listing[]
+  onOpen: (p: Proposal) => void
+  onStatus: (id: string, status: Proposal['status']) => void
+  owner: boolean
+}) {
+  const listing = listings.find((l) => l.id === proposal.listingId)
+  const person = users.find(
+    (u) => u.id === (owner ? proposal.proposerId : proposal.ownerId),
+  )
+  return (
+    <article className="proposal-row">
+      <Avatar
+        src={person?.avatar ?? users[0].avatar}
+        name={person?.name ?? 'Utilizator'}
+        size="sm"
+      />
+      <div>
+        <b>{person?.name}</b>
+        <p>
+          <strong>{proposal.offeredService}</strong> în schimbul ofertei{' '}
+          {listing ? (
+            <a className="proposal-listing-link" href={`#detail/${listing.id}`}>
+              „{listing.title}”
+            </a>
+          ) : (
+            'șterse'
+          )}
+          .
+        </p>
+        <motion.small key={proposal.status} className={`status status-${proposal.status}`}
+          initial={{ opacity: 0.4 }} animate={{ opacity: 1 }} transition={transition(duration.feedback)}>
+          {proposalLabel(proposal.status)}
+        </motion.small>
+      </div>
+      <div className="proposal-actions">
+        {proposal.status === 'pending' &&
+          (owner ? (
+            <>
+              <button
+                className="accept-action"
+                onClick={() => onStatus(proposal.id, 'accepted')}
+              >
+                Acceptă
+              </button>
+              <button onClick={() => onStatus(proposal.id, 'declined')}>
+                Refuză
+              </button>
+            </>
+          ) : (
+            <button onClick={() => onStatus(proposal.id, 'cancelled')}>
+              Anulează propunerea
+            </button>
+          ))}
+        {proposal.status === 'accepted' && (
+          <button onClick={() => onStatus(proposal.id, 'completed')}>
+            Marchează ca finalizat
+          </button>
+        )}
+        <button onClick={() => onOpen(proposal)}>
+          <MessageCircle size={15} /> Vezi conversația
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function Messages({
+  listings,
+  currentUser,
+  proposals,
+  chat,
+  activeProposal,
+  setActiveProposal,
+  newMessage,
+  setNewMessage,
+  onSend,
+}: {
+  listings: Listing[]
+  currentUser: User
+  proposals: Proposal[]
+  chat: ChatMessage[]
+  activeProposal: string | null
+  setActiveProposal: (id: string) => void
+  newMessage: string
+  setNewMessage: (v: string) => void
+  onSend: () => void
+}) {
+  const mine = proposals.filter(
+    (p) => p.proposerId === currentUser.id || p.ownerId === currentUser.id,
+  )
+  const active = mine.find((p) => p.id === activeProposal) ?? mine[0]
+  const related = chat
+    .filter((m) => m.proposalId === active?.id)
+    .sort((a, b) => a.createdAt - b.createdAt)
+  const messageEnd = useRef<HTMLDivElement>(null)
+  const reduce = useReducedMotion()
+  // Historical messages stay still when opening or switching a conversation.
+  const seenMessages = useRef(new Set(chat.map((message) => message.id)))
+  const previousConversation = useRef(active?.id)
+  const switchingConversation = previousConversation.current !== active?.id
+  useEffect(() => {
+    const body = messageEnd.current?.parentElement
+    if (body) body.scrollTop = body.scrollHeight
+    previousConversation.current = active?.id
+    chat.forEach((message) => seenMessages.current.add(message.id))
+  }, [active?.id, related.length, chat])
+  return (
+    <main className="page-pad inner-page messages-page">
+      <div className="overline">
+        <span className="overline-line" /> MESAJE
+      </div>
+      <h1>Mesajele tale</h1>
+      <div className="messages-layout">
+        <aside>
+          {mine.map((proposal) => {
+            const other = users.find(
+              (u) =>
+                u.id ===
+                (proposal.proposerId === currentUser.id
+                  ? proposal.ownerId
+                  : proposal.proposerId),
+            )
+            return (
+              <button
+                key={proposal.id}
+                className={proposal.id === active?.id ? 'selected' : ''}
+                onClick={() => {
+                  setActiveProposal(proposal.id)
+                  setNewMessage('')
+                }}
+              >
+                <Avatar
+                  src={other?.avatar ?? users[0].avatar}
+                  name={other?.name ?? 'Utilizator'}
+                  size="sm"
+                />
+                <span>
+                  <b>{other?.name}</b>
+                  <small className="conversation-preview">
+                    {proposal.offeredService}
+                  </small>
+                  <small>{proposalLabel(proposal.status)}</small>
+                </span>
+              </button>
+            )
+          })}
+        </aside>
+        <section className="conversation">
+          {active ? (
+            <>
+              <div className="conversation-head">
+                <b>
+                  {
+                    users.find(
+                      (u) =>
+                        u.id ===
+                        (active.proposerId === currentUser.id
+                          ? active.ownerId
+                          : active.proposerId),
+                    )?.name
+                  }
+                </b>
+                <small>
+                  Oferit: {active.offeredService} ·{' '}
+                  {proposalLabel(active.status)}
+                </small>
+                <small>
+                  Pentru:{' '}
+                  {listings.find((listing) => listing.id === active.listingId)
+                    ?.title ?? 'Ofertă ștearsă'}
+                </small>
+                <a className="text-action" href={`#detail/${active.listingId}`}>
+                  Vezi oferta <ArrowUpRight size={15} />
+                </a>
+              </div>
+              <div
+                className="conversation-body"
+                role="log"
+                aria-label="Mesajele conversației"
+              >
+                {related.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    className={`chat-message ${message.senderId === currentUser.id ? 'mine' : ''}`}
+                    initial={reduce || switchingConversation || seenMessages.current.has(message.id) ? false : { opacity: 0, y: 5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={transition(duration.card)}
+                  >
+                    {message.text}
+                  </motion.div>
+                ))}
+                <div ref={messageEnd} />
+              </div>
+              <div className="conversation-compose">
+                <input
+                  value={newMessage}
+                  onChange={(e) => setNewMessage(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing)
+                      onSend()
+                  }}
+                  maxLength={2000}
+                  aria-label="Mesajul tău"
+                  placeholder="Scrie un mesaj..."
+                />
+                <button
+                  className="button button-blue"
+                  disabled={!newMessage.trim()}
+                  onClick={onSend}
+                  aria-label="Trimite mesajul"
+                >
+                  <Send size={16} />
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="empty-state">
+              <h2>Nu ai încă o conversație.</h2>
+              <p>
+                Propune un schimb din pagina unei oferte pentru a începe
+                discuția.
+              </p>
+              <a className="button button-blue" href="#explore">
+                Explorează ofertele
+              </a>
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function HowSection({
+  onExplore,
+  standalone = false,
+}: {
+  onExplore: () => void
+  standalone?: boolean
+}) {
+  const Heading = standalone ? 'h1' : 'h2'
+  return (
+    <Reveal className="how-section page-pad">
+      <div className="section-heading">
+        <div>
+          <div className="overline">
+            <span className="overline-line" /> CUM FUNCȚIONEAZĂ
+          </div>
+          <Heading>De la ofertă la schimb</Heading>
+        </div>
+        <p>
+          Voi decideți ce oferiți și când vă ajutați. Fără bani sau credite.
+        </p>
+      </div>
+      <ol className="steps">
+        <li className="step">
+          <span className="step-number">01</span>
+          <h3>Publică ce poți oferi.</h3>
+          <p>
+            Descrie serviciul și ce cauți în schimb. Poți fi deschis și la alte
+            propuneri.
+          </p>
+          <div className="step-example">
+            <Avatar src={users[0].avatar} name="Milo" size="sm" />
+            <span>Milo oferă reparații de biciclete.</span>
+          </div>
+        </li>
+        <li className="step">
+          <span className="step-number">02</span>
+          <h3>Găsește un serviciu de care ai nevoie.</h3>
+          <p>
+            Caută printre oferte și citește ce își dorește celălalt în schimb.
+          </p>
+          <div className="step-example">
+            <Avatar src={users[1].avatar} name="Jules" size="sm" />
+            <span>Jules găsește oferta lui Milo.</span>
+          </div>
+        </li>
+        <li className="step">
+          <span className="step-number">03</span>
+          <h3>Propune un schimb și stabiliți detaliile.</h3>
+          <p>
+            Jules propune lecții de chitară. Milo poate accepta sau refuza. După
+            acceptare, discută în mesaje și stabiliți locul și ora.
+          </p>
+          <a className="text-action" href="#detail/bike-repair">
+            Vezi oferta din exemplu <ArrowUpRight size={16} />
+          </a>
+        </li>
+      </ol>
+      <button className="button button-dark" onClick={onExplore}>
+        Explorează ofertele <ArrowRight size={17} />
+      </button>
+    </Reveal>
+  )
+}
+function Footer({
+  currentUser,
+  onOffer,
+}: {
+  currentUser: User | null
+  onOffer: () => void
+}) {
+  return (
+    <footer className="footer page-pad">
+      <div className="footer-top">
+        <a className="logo-button" href="#home">
+          <Logo />
+        </a>
+        <p>
+          Lucruri utile, schimbate
+          <br />
+          între oameni.
+        </p>
+        <div className="footer-links">
+          <div>
+            <span className="micro-label">Explorează</span>
+            <a href="#explore">Toate abilitățile</a>
+            <a href="#community">Comunitate</a>
+            <a href="#how">Cum funcționează</a>
+          </div>
+          <div>
+            <span className="micro-label">Contul meu</span>
+            <button onClick={onOffer}>Oferă o abilitate</button>
+            <a href={currentUser ? '#dashboard' : '#login'}>
+              {currentUser ? 'Contul meu' : 'Conectare demo'}
+            </a>
+            {currentUser && (
+              <>
+                <a href="#dashboard/saved-listings">Oferte salvate</a>
+                <a href="#messages">Mesaje</a>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="footer-bottom">
+        <span>© 2026 SkillSwap</span>
+        <span>Proiect universitar · Frontend demo</span>
+      </div>
+    </footer>
+  )
+}
